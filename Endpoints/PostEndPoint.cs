@@ -25,31 +25,31 @@ public static class PostEndPoint
             if (AllPosts == null) { return Results.BadRequest(); }
             return Results.Ok(AllPosts);
         });
-        group.MapPost("like", (string token, string postId) =>
+        group.MapPost("like", (PostEditDelit req) =>
         {
-            var user = tokenBase.checkToken(token);
+            var user = tokenBase.checkToken(req.token);
             if (user==null){return Results.Unauthorized();}
-            var post = DataBase.Posts.FirstOrDefault(p=>p.PostID==postId);
+            var post = DataBase.Posts.FirstOrDefault(p=>p.PostID==req.postId);
             if (post==null){return Results.NotFound();}
             bool isLiked = post.setLike(user);
-            return Results.Ok(new{like=isLiked});
+            return Results.Ok(new{like=isLiked, likes=post.likes});
         });
-        group.MapDelete("{id}", (string id, string token) =>
+        group.MapDelete("delete", (PostEditDelit req) =>
         {
-            var user = tokenBase.checkToken(token);
+            var user = tokenBase.checkToken(req.token);
             if (user == null) { return Results.Unauthorized(); }
 
-            var post = DataBase.Posts.FirstOrDefault(p => p.PostID == id);
+            var post = DataBase.Posts.FirstOrDefault(p => p.PostID == req.postId);
             if (post != null)
             {
                 if (post.username != user) { return Results.Forbid(); }
 
                 DataBase.Posts.Remove(post);
-                DataBase.Comments.RemoveAll(c => c.ParentPostId == id); 
+                DataBase.Comments.RemoveAll(c => c.ParentPostId == req.postId); 
                 return Results.Ok(new { deleted = "post" });
             }
 
-            var comment = DataBase.Comments.FirstOrDefault(c => c.PostID == id);
+            var comment = DataBase.Comments.FirstOrDefault(c => c.PostID == req.postId);
             if (comment != null)
             {
                 if (comment.username != user) { return Results.Forbid(); }
@@ -82,3 +82,4 @@ public static class PostEndPoint
 }
 
 public record PostReq(string token, string text);
+public record PostEditDelit(string token, string postId);
