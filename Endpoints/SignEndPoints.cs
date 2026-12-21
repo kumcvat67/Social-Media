@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using List;
 
 public static class SignEndpoints
@@ -11,9 +12,9 @@ public static class SignEndpoints
         group.MapPost("signIn", SignIn);
     }
     
-    public static IResult SignIn(SignupReq req)
+    public static async Task<IResult> SignIn(SignupReq req, AppDbContext db)
     {
-        var user = DataBase.Users.FirstOrDefault(u=>u.username==req.username);
+        var user = await db.Users.FirstOrDefaultAsync(u=>u.username==req.username);
 
         if (user is null || user.password != req.password)
         {
@@ -21,13 +22,14 @@ public static class SignEndpoints
         }
         return Results.Ok(new{token=tokenBase.generateToken(req.username)});
     }
-    public static IResult SignUp(SignupReq req, tokenBase tokenBase)
+    public static async Task<IResult> SignUp(SignupReq req, AppDbContext db)
     {
-        if(DataBase.Users.Any(u=>u.username==req.username))return Results.Conflict();
-        if(string.IsNullOrWhiteSpace(req.password)||req.password.Length<8)return Results.BadRequest();
+        if(await db.Users.AnyAsync(u=>u.username==req.username))return Results.Conflict();
+        if(string.IsNullOrWhiteSpace(req.password)||req.password.Length<4)return Results.BadRequest();
 
-        DataBase.Users.Add(new User(req.username,req.password));
-
+        await db.Users.AddAsync(new User(req.username,req.password));
+        Console.WriteLine($"     Зареєстрував юзера {req.username}");
+        await db.SaveChangesAsync();
         return Results.Ok(new {token = tokenBase.generateToken(req.username)});
     }
 }

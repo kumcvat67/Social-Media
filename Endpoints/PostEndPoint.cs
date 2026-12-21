@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+
 using List;
 public static class PostEndPoint
 {
@@ -6,15 +8,15 @@ public static class PostEndPoint
     {
         var group = app.MapGroup("api/post");
 
-        group.MapGet("get", () =>
+        group.MapGet("get", async (AppDbContext db) =>
         {
-            List<Post> AllPosts = DataBase.Posts;
+            List<Post> AllPosts = await db.Posts.ToListAsync();
             if (AllPosts == null) { return Results.BadRequest(); }
             return Results.Ok(AllPosts);
         });
-        group.MapGet("comments/{postId}", (string postId) =>
+        group.MapGet("comments/{postId}", async (string postId, AppDbContext db) =>
         {
-            List<CommentPost> Allpost = DataBase.Comments.Where(c=>c.ParentPostId==postId).ToList();
+            List<CommentPost> Allpost = await db.Comments.Where(c=>c.ParentPostId==postId).ToListAsync();
             return Results.Ok(Allpost);
         });
 
@@ -34,61 +36,67 @@ public static class PostEndPoint
             return await next(context);
         });
 
-        privateGroup.MapPost("make", (PostReq req, HttpContext http) =>
+        privateGroup.MapPost("make", async (PostReq req, HttpContext http, AppDbContext db) =>
         {
             string user=(string)http.Items["user"]!;
             if (string.IsNullOrWhiteSpace(req.text))
             {
                 return Results.BadRequest(new{error="Empty post"});
             }
-            DataBase.Posts.Add(new Post(user, req.text));
+            db.Posts.Add(new Post(user, req.text));
+            await db.SaveChangesAsync();
             return Results.Ok();
         });
         
-        privateGroup.MapPost("like/{id}", (string id, HttpContext http) =>
+        privateGroup.MapPost("like/{id}", async (string id, HttpContext http, AppDbContext db) =>
         {
             string user=(string)http.Items["user"]!;
-            var post = DataBase.Posts.FirstOrDefault(p=>p.PostID==id);
+            var post = await db.Posts.FirstOrDefaultAsync(p=>p.PostID==id);
             if (post==null){return Results.NotFound();}
             bool isLiked = post.setLike(user);
+            await db.SaveChangesAsync();
             return Results.Ok(new{like=isLiked, likes=post.likes});
         });
-        privateGroup.MapDelete("delete/{id}", (string id, HttpContext http) =>
+        privateGroup.MapDelete("delete/{id}", async (string id, HttpContext http, AppDbContext db) =>
         {
             string user=(string)http.Items["user"]!;
 
-            var post = DataBase.Posts.FirstOrDefault(p => p.PostID == id);
+            var post = await db.Posts.FirstOrDefaultAsync(p => p.PostID == id);
             if (post != null)
             {
                 if (post.username != user) { return Results.Forbid(); }
-
-                DataBase.Posts.Remove(post);
-                DataBase.Comments.RemoveAll(c => c.ParentPostId == id); 
+                
+                var postComments = await db.Comments.Where(c=>c.ParentPostId==id).ToListAsync();
+                db.Comments.RemoveRange(postComments);
+                db.Posts.Remove(post);
+                await db.SaveChangesAsync();
                 return Results.Ok(new { deleted = "post" });
             }
 
-            var comment = DataBase.Comments.FirstOrDefault(c => c.PostID == id);
+            var comment = await db.Comments.FirstOrDefaultAsync(c => c.PostID == id);
             if (comment != null)
             {
                 if (comment.username != user) { return Results.Forbid(); }
 
-                DataBase.Comments.Remove(comment);
+                db.Comments.Remove(comment);
+                await db.SaveChangesAsync();
                 return Results.Ok(new { deleted = "comment" });
             }
 
             return Results.NotFound();
         });
-        privateGroup.MapPost("comment/{postId}", (string postId, PostReq req, HttpContext http) =>
+        privateGroup.MapPost("comment/{postId}", async (string postId, PostReq req, HttpContext http, AppDbContext db) =>
         {
             string user=(string)http.Items["user"]!;
 
-            var mother_post = DataBase.Posts.FirstOrDefault(p=>p.PostID==postId);
+            var mother_post = await db.Posts.FirstOrDefaultAsync(p=>p.PostID==postId);
             if (mother_post==null){return Results.NotFound();}
             if (string.IsNullOrWhiteSpace(req.text))
             {
                 return Results.BadRequest(new{error="Empty post"});
             }
-            DataBase.Comments.Add(new CommentPost(user,mother_post.PostID, req.text));
+            db.Comments.Add(new CommentPost(user,mother_post.PostID, req.text));
+            await db.SaveChangesAsync();
             return Results.Ok();
         });
         

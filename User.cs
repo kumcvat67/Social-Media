@@ -1,12 +1,15 @@
 namespace List;
+using System.ComponentModel.DataAnnotations;
 
 public class User
 {
-    public string username{get;set;}
-    public string password{get;set;}
+    [Key]
+    public string username{get;set;}=null!;
+    public string password{get;set;}=null!;
     public User(string name, string Password)
     {
         username=name;
         password=Password;
     }
+    public User() { }
 }
