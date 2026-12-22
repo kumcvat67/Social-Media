@@ -59,6 +59,19 @@ namespace AuthMiniProject.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("PostLike", b =>
+                {
+                    b.Property<string>("PostID")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("username")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PostID", "username");
+
+                    b.ToTable("Likes");
+                });
+
             modelBuilder.Entity("List.CommentPost", b =>
                 {
                     b.HasBaseType("List.Post");

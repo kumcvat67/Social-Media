@@ -52,10 +52,25 @@ public static class PostEndPoint
         {
             string user=(string)http.Items["user"]!;
             var post = await db.Posts.FirstOrDefaultAsync(p=>p.PostID==id);
-            if (post==null){return Results.NotFound();}
-            bool isLiked = post.setLike(user);
+            if(post==null){return Results.NotFound();}
+            var existingLike = await db.Likes.FirstOrDefaultAsync(l=>l.PostID==id && l.username==user);
+            bool isLiked;
+            if (existingLike == null)
+            {
+                db.Likes.Add(new PostLike(id,user));
+                isLiked=true;
+            }
+            else
+            {
+                db.Likes.Remove(existingLike);
+                isLiked=false;
+            }
             await db.SaveChangesAsync();
-            return Results.Ok(new{like=isLiked, likes=post.likes});
+            int likesCount=await db.Likes.CountAsync(l=>l.PostID==id);
+            post.likes=likesCount;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(new{like=isLiked,likes=likesCount});
         });
         privateGroup.MapDelete("delete/{id}", async (string id, HttpContext http, AppDbContext db) =>
         {
